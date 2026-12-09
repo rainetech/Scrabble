@@ -1,0 +1,16 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "tessera": {
+      "games": {
+        ".read": true,
+        ".indexOn": ["updatedAt"],
+        "$gameId": {
+          ".write": true,
+          ".validate": "!newData.exists() || (newData.hasChildren(['id', 'status', 'board', 'players', 'updatedAt']) && newData.child('id').val() === $gameId && newData.child('board').isString() && newData.child('board').val().length === 225)"
+        }
+      }
+    }
+  }
+}

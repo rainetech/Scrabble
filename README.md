@@ -1,0 +1,131 @@
+# Tessera
+
+A 3D word tile game for two to four players. Spin and zoom the board, drag tiles from your rack, and play against colleagues in real time from any browser.
+
+- 15 x 15 board with its own premium square layout, 100 tiles, 7 tile racks, 40 point bonus for using all seven
+- Live score preview while you place tiles
+- Word check against the ENABLE word list (about 173,000 words) plus a few newer words, with three modes: Friendly, Strict, Off
+- Tap any played word in the move log to see its definition
+- The board blanks out when your pointer leaves the window or you switch tabs, and everyone can see how often each player stepped away during their own turn
+- PIN gate (default `5555`)
+- Works on desktop and phones (tap a tile, then tap a square)
+
+## How it is hosted
+
+- **GitHub Pages** serves the game itself (plain HTML, CSS and JavaScript, no build step).
+- **Firebase Realtime Database** stores the games and pushes every move to the other players instantly. GitHub Pages on its own cannot share a game between two computers, which is why Firebase is needed. The free Spark plan is far more than enough.
+
+Until Firebase is set up, the game runs in "this device only" mode, which is handy for trying it out or passing a laptop around.
+
+## Setup
+
+### 1. Create the Firebase database (about 5 minutes)
+
+1. Go to <https://console.firebase.google.com> and click **Create a project**. Any name works, for example `tessera`. You can switch Google Analytics off.
+2. In the left menu open **Build > Realtime Database** and click **Create Database**. Pick the location closest to you and start in **locked mode**.
+3. Open the **Rules** tab, replace everything with the contents of [`database.rules.json`](database.rules.json) and click **Publish**.
+4. Click the gear icon > **Project settings**. Under **Your apps** click the web icon (`</>`), give it a nickname and click **Register app**. You do not need Firebase Hosting.
+5. Firebase shows a `firebaseConfig` block. Copy `apiKey`, `authDomain`, `databaseURL`, `projectId` and `appId` into [`js/config.js`](js/config.js). If `databaseURL` is missing, copy it from the top of the Realtime Database page (it looks like `https://your-project-default-rtdb.europe-west1.firebasedatabase.app`).
+6. Commit and push the change.
+
+These Firebase values are not secret. Every Firebase web app exposes them in the browser.
+
+### 2. Turn on GitHub Pages
+
+1. Make sure the code is on the branch you want to publish (for example merge it into `main`).
+2. In the repository go to **Settings > Pages**.
+3. Under **Build and deployment** choose **Deploy from a branch**, pick the branch and the `/ (root)` folder, then **Save**.
+4. After a minute the game is live at `https://<your-user>.github.io/<repo>/`, for this repo `https://rainetech.github.io/Scrabble/`.
+
+### 3. Play
+
+1. Open the site, enter the PIN and your name.
+2. Choose the word check mode and click **Create game**.
+3. Click **Copy invite link** and send it to your colleague (with the PIN). They open it, enter the PIN and their name, and click **Join this table**.
+4. The host clicks **Start game**. Seat order is drawn at random.
+
+Games are saved, so you can close the tab and come back later. The tables list shows whose turn it is.
+
+## Controls
+
+| Action | Mouse | Touch |
+| --- | --- | --- |
+| Place a tile | Drag it from the rack to a square | Tap the tile, then tap a square |
+| Take a tile back | Drag it to the rack, or click it | Tap it |
+| Rotate and tilt the board | Drag an empty area | One finger drag |
+| Slide the board | Right drag | Two finger drag |
+| Zoom | Scroll wheel | Pinch |
+| Play / recall / shuffle | Enter / Esc / Space | Buttons |
+
+The buttons in the top right reset the view, switch to a top down view, turn the board a quarter turn, open the move log and open the menu (help, sound, end game).
+
+## Rules in brief
+
+- The first word must cover the centre star. Every later word must connect to tiles already on the board, in one row or one column with no gaps.
+- You score every new word you make, including words formed across. Coloured squares multiply letter or word scores, but only on the turn a tile is placed on them.
+- Blank tiles can be any letter and score nothing. Blanks show their letter in coral.
+- Using all seven tiles in one turn earns 40 extra points.
+- You can swap any number of tiles instead of playing (if the bag has enough), or pass.
+- The game ends when someone uses their last tile with the bag empty, or when every player has passed or swapped twice in a row. Tiles left on a rack are taken off that player's score, and a player who went out gains them. Any player can also end the game from the menu.
+
+Word check modes:
+
+- **Friendly**: an invalid word bounces back and you can try again.
+- **Strict**: an invalid word costs you the turn.
+- **Off**: anything goes, players decide.
+
+## Changing the PIN
+
+The PIN is stored as a SHA-256 hash in `js/config.js`. To use a different PIN, open the browser console on the site and run (replacing `1234`):
+
+```js
+crypto.subtle.digest('SHA-256', new TextEncoder().encode('tessera:1234')).then(b => console.log([...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('')))
+```
+
+Paste the result into `PIN_HASH`.
+
+## About the PIN and the anti-peeking screen
+
+Both are there to keep a friendly game friendly, not to stop a determined cheat:
+
+- The PIN is checked in the browser. This repository is public, so anyone who reads the code could get past a 4 digit PIN. Do not store anything sensitive in the game.
+- The blackout catches the pointer leaving the window, switching tabs or apps, and the window losing focus. It cannot see a phone on the desk.
+
+## Project layout
+
+```
+index.html            Page structure
+css/style.css         Styling
+js/app.js             Screens, turns, dialogs, blackout, sounds
+js/scene.js           3D board, tiles, rack, camera and drag and drop (three.js)
+js/rules.js           Board layout, tile bag, move checking and scoring
+js/store.js           Firebase sync, plus the on-device fallback
+js/dictionary.js      Word list loading and definitions lookup
+js/config.js          Firebase settings and PIN hash
+words/enable.txt      ENABLE word list (public domain)
+words/extra.txt       Newer words added on top (qi, za, email, app, ...)
+vendor/three.min.js   three.js r187 with OrbitControls, RoundedBoxGeometry, RoomEnvironment
+fonts/                Fraunces and DM Sans (SIL Open Font License)
+database.rules.json   Firebase security rules
+tests/                Rules engine tests
+```
+
+To add words, put them one per line in `words/extra.txt`.
+
+## Running locally
+
+Any static file server works, for example:
+
+```bash
+python3 -m http.server 8080
+```
+
+Then open <http://localhost:8080>. Add `?tab` to the address to give each browser tab its own player, which lets you try online play against yourself once Firebase is set up.
+
+Run the rules tests with:
+
+```bash
+node --test tests/rules.test.mjs
+```
+
+Definitions come from the free [Free Dictionary API](https://dictionaryapi.dev/).

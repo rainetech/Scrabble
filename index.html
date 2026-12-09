@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tessera</title>
+  <meta name="description" content="A 3D word tile game for two to four players.">
+  <meta name="theme-color" content="#0b1020">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='6' width='52' height='52' rx='12' fill='%23f3ead7'/%3E%3Ctext x='29' y='44' font-family='Georgia' font-weight='700' font-size='34' text-anchor='middle' fill='%2318203a'%3ET%3C/text%3E%3Ctext x='49' y='53' font-family='Arial' font-weight='700' font-size='11' text-anchor='end' fill='%2318203a'%3E1%3C/text%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/fraunces-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/dm-sans-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="is-loading">
+  <div id="stage" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- PIN gate -->
+  <section id="screen-gate" class="screen" hidden>
+    <div class="panel gate">
+      <div class="brand brand-lg"><span class="brand-tile">T<small>1</small></span><span>Tessera</span></div>
+      <p class="tagline">The word game for two to four players</p>
+      <div class="pin-dots" aria-live="polite"><i></i><i></i><i></i><i></i></div>
+      <p class="pin-error" role="alert" hidden>That PIN didn't work. Try again.</p>
+      <div class="keypad" role="group" aria-label="PIN keypad">
+        <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+        <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+        <button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+        <button data-key="clear" class="ghost" aria-label="Clear">C</button>
+        <button data-key="0">0</button>
+        <button data-key="back" class="ghost" aria-label="Delete">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M9 6h11v12H9l-6-6 6-6z M12.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <p class="fineprint">Enter the 4 digit PIN to play</p>
+    </div>
+  </section>
+
+  <!-- Name -->
+  <section id="screen-name" class="screen" hidden>
+    <form class="panel gate name-form">
+      <div class="brand brand-lg"><span class="brand-tile">T<small>1</small></span><span>Tessera</span></div>
+      <h2>What should we call you?</h2>
+      <input id="name-input" maxlength="16" autocomplete="nickname" placeholder="Your name" required>
+      <button class="btn primary wide" type="submit">Continue</button>
+    </form>
+  </section>
+
+  <!-- Lobby -->
+  <section id="screen-lobby" class="screen" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="brand-tile">T<small>1</small></span><span>Tessera</span></div>
+      <div class="topbar-right">
+        <span class="pill conn" id="conn-pill"><i></i><span>Connecting</span></span>
+        <button class="pill me" id="me-chip" title="Change your name"><span class="avatar" id="me-avatar"></span><span id="me-name"></span></button>
+      </div>
+    </header>
+    <div class="lobby">
+      <div class="panel create">
+        <h2>New game</h2>
+        <p class="muted">Start a table, then your colleagues join from this site. Two to four players.</p>
+        <label class="field-label">Word check</label>
+        <div class="segmented" id="dict-mode" role="radiogroup">
+          <button type="button" data-value="friendly" class="on" role="radio" aria-checked="true">Friendly<small>Invalid words bounce back</small></button>
+          <button type="button" data-value="strict" role="radio" aria-checked="false">Strict<small>Invalid word loses the turn</small></button>
+          <button type="button" data-value="off" role="radio" aria-checked="false">Off<small>Players decide</small></button>
+        </div>
+        <button class="btn primary wide" id="create-game">Create game</button>
+        <p class="local-note" id="local-note" hidden>Running on this device only. Add your Firebase settings to <code>js/config.js</code> to play online. Until then you can pass the device around.</p>
+      </div>
+      <div class="panel games">
+        <div class="games-head">
+          <h2>Tables</h2>
+          <span class="muted small" id="games-count"></span>
+        </div>
+        <div id="games-list" class="games-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Waiting room -->
+  <section id="screen-room" class="screen" hidden>
+    <header class="topbar">
+      <button class="icon-btn" data-action="lobby" title="Back to tables">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="brand"><span class="brand-tile">T<small>1</small></span><span>Tessera</span></div>
+      <span></span>
+    </header>
+    <div class="panel room">
+      <h2 id="room-title">Waiting room</h2>
+      <p class="muted" id="room-sub"></p>
+      <ol class="seats" id="seats"></ol>
+      <form class="add-player" id="add-player" hidden>
+        <input id="add-player-name" maxlength="16" placeholder="Add a player on this device">
+        <button class="btn" type="submit">Add</button>
+      </form>
+      <div class="room-actions">
+        <button class="btn" id="copy-link">Copy invite link</button>
+        <button class="btn" id="leave-room">Leave</button>
+        <button class="btn primary" id="join-room" hidden>Join this table</button>
+        <button class="btn primary" id="start-game">Start game</button>
+      </div>
+      <p class="muted small" id="room-hint"></p>
+    </div>
+  </section>
+
+  <!-- Game HUD -->
+  <section id="screen-game" class="screen game" hidden>
+    <header class="hud-top">
+      <button class="icon-btn" data-action="lobby" title="Back to tables">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="scoreboard" id="scoreboard"></div>
+      <div class="hud-tools">
+        <span class="pill bag" id="bag-pill" title="Tiles left in the bag"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 8h12l-1 12H7L6 8zm3 0a3 3 0 016 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span id="bag-count">0</span></span>
+        <button class="icon-btn" id="btn-view" title="Reset view">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-top" title="Top down view">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4 10h16M4 14h16M10 4v16M14 4v16" stroke="currentColor" stroke-width="1.2" opacity=".6"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-rotate" title="Turn the board">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 12h6M12 9v6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".7"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-log" title="Moves">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M5 6h14M5 12h14M5 18h9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-menu" title="More">
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="turn-line" id="turn-line"></div>
+
+    <div class="action-bar" id="action-bar">
+      <button class="btn glass" id="btn-recall" title="Return tiles to rack (Esc)">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Recall</span>
+      </button>
+      <button class="btn glass" id="btn-shuffle" title="Shuffle rack (Space)">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c2 0 3-1.5 4-3.5M13 9.5C14 8 15 7 17 7h3M18 4l3 3-3 3M18 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Shuffle</span>
+      </button>
+      <button class="btn glass" id="btn-swap" title="Swap tiles with the bag">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M7 4L4 7l3 3M4 7h13M17 20l3-3-3-3M20 17H7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Swap</span>
+      </button>
+      <button class="btn glass" id="btn-pass" title="Pass your turn">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M5 12h12m0 0l-5-5m5 5l-5 5M20 5v14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Pass</span>
+      </button>
+      <button class="btn primary play" id="btn-play" title="Play your word (Enter)">
+        <span>Play</span><b id="play-score"></b>
+      </button>
+    </div>
+
+    <aside class="drawer" id="log-drawer" aria-label="Moves" hidden>
+      <div class="drawer-head">
+        <h3>Moves</h3>
+        <button class="icon-btn small" id="close-log" title="Close">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <p class="muted small">Tap a word to look it up.</p>
+      <ol class="log" id="log-list"></ol>
+    </aside>
+  </section>
+
+  <div id="modal-root"></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <div id="curtain" class="curtain" hidden>
+    <div class="panel curtain-card">
+      <p class="muted">Pass the device to</p>
+      <h2 id="curtain-name"></h2>
+      <button class="btn primary wide" id="curtain-go">Show my tiles</button>
+    </div>
+  </div>
+
+  <div id="blackout" class="blackout" hidden>
+    <div class="blackout-card">
+      <svg viewBox="0 0 24 24" width="44" height="44"><path d="M3 3l18 18M10.6 5.1A10.7 10.7 0 0112 5c5 0 9 4.5 10 7a13.3 13.3 0 01-3.2 4.3M6.6 6.6C4.2 8.1 2.6 10.3 2 12c1 2.5 5 7 10 7 1.9 0 3.6-.6 5.1-1.5M9.9 9.9a3 3 0 004.2 4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <h2>Board hidden</h2>
+      <p>The board hides whenever your pointer leaves the window or you switch away.</p>
+      <p class="muted" id="blackout-note"></p>
+      <p class="hint">Move your mouse back here to carry on.</p>
+    </div>
+  </div>
+
+  <noscript><div class="panel noscript">Tessera needs JavaScript turned on.</div></noscript>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
