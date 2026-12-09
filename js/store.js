@@ -9,7 +9,8 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 export async function createStore() {
   const params = new URLSearchParams(location.search);
   const emulator = params.get('emulator');
-  if (firebaseConfig.databaseURL || emulator) {
+  // ?local forces single-device pass-and-play, even when Firebase is set up.
+  if (!params.has('local') && (firebaseConfig.databaseURL || emulator)) {
     const s = new FirebaseStore();
     await s.init(emulator);
     return s;

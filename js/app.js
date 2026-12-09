@@ -122,6 +122,9 @@ function saveMe() {
 }
 
 function show(name) {
+  // Dialogs belong to the screen that opened them: close any still open
+  // (resolving their promises) when moving to a different screen.
+  if (app.screen !== name) for (const close of [...openModals]) close(null);
   app.screen = name;
   for (const s of $$('.screen')) s.hidden = s.id !== `screen-${name}`;
   if (name !== 'game') {
@@ -353,7 +356,7 @@ function onGameUpdate(g, reopen = false) {
     measureInsets();
     if (!localStorage.getItem('tessera.helpSeen')) {
       localStorage.setItem('tessera.helpSeen', '1');
-      setTimeout(showHelp, 900);
+      setTimeout(() => { if (app.screen === 'game') showHelp(); }, 900);
     }
   }
   const bumped = syncRack(g);
@@ -893,6 +896,7 @@ function modal(inner, { dismissable = true, onClose } = {}) {
   root.appendChild(wrap);
   const close = (v) => {
     if (!wrap.isConnected) return;
+    openModals.delete(close);
     wrap.remove();
     document.removeEventListener('keydown', onKey, true);
     onClose?.(v);
@@ -905,8 +909,11 @@ function modal(inner, { dismissable = true, onClose } = {}) {
   };
   document.addEventListener('keydown', onKey, true);
   if (dismissable) wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap) close(null); });
+  openModals.add(close);
   return { el: wrap.firstElementChild, close };
 }
+
+const openModals = new Set();
 
 const modalOpen = () => $('#modal-root').children.length > 0;
 

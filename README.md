@@ -120,7 +120,7 @@ Any static file server works, for example:
 python3 -m http.server 8080
 ```
 
-Then open <http://localhost:8080>. Add `?tab` to the address to give each browser tab its own player, which lets you try online play against yourself once Firebase is set up.
+Then open <http://localhost:8080>. Add `?tab` to the address to give each browser tab its own player, which lets you try online play against yourself once Firebase is set up. Add `?local` to skip Firebase and play pass-and-play on one device; nothing is written to the shared database in that mode.
 
 Run the rules tests with:
 
