@@ -1,16 +1,21 @@
-// Paste your Firebase web app settings here (Firebase console > Project settings > Your apps).
-// These values are not secret: Firebase web config is always visible in the browser.
-// Access is controlled by the PIN below and the database rules in database.rules.json.
-//
-// While databaseURL is empty the game runs in "this device only" mode: games are saved in the
-// browser and you can pass the device between players.
-export const firebaseConfig = {
-  apiKey: '',
-  authDomain: '',
-  databaseURL: '',
-  projectId: '',
-  appId: '',
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyALdkrgR9lay2GvEo4cDXIEZk5WbCdX1zQ",
+  authDomain: "tessera-scrabble.firebaseapp.com",
+  databaseURL: "https://tessera-scrabble-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "tessera-scrabble",
+  storageBucket: "tessera-scrabble.firebasestorage.app",
+  messagingSenderId: "639220769562",
+  appId: "1:639220769562:web:4ba3a405e6b42a72db42a3"
 };
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
 
 // SHA-256 of "tessera:" + PIN. The default PIN is 5555.
 // To change it, run in a browser console:
