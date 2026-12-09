@@ -25,10 +25,10 @@ Until Firebase is set up, the game runs in "this device only" mode, which is han
 2. In the left menu open **Build > Realtime Database** and click **Create Database**. Pick the location closest to you and start in **locked mode**.
 3. Open the **Rules** tab, replace everything with the contents of [`database.rules.json`](database.rules.json) and click **Publish**.
 4. Click the gear icon > **Project settings**. Under **Your apps** click the web icon (`</>`), give it a nickname and click **Register app**. You do not need Firebase Hosting.
-5. Firebase shows a `firebaseConfig` block. Copy `apiKey`, `authDomain`, `databaseURL`, `projectId` and `appId` into [`js/config.js`](js/config.js). If `databaseURL` is missing, copy it from the top of the Realtime Database page (it looks like `https://your-project-default-rtdb.europe-west1.firebasedatabase.app`).
+5. Firebase shows a `firebaseConfig` block. Copy the `authDomain`, `databaseURL`, `projectId` and `appId` values into the matching lines of [`js/config.js`](js/config.js). Only change the values: do not paste Firebase's whole snippet over the file, because its `import` line does not work on a plain web page and the game needs the file's `export` lines. If `databaseURL` is missing, copy it from the top of the Realtime Database page (it looks like `https://your-project-default-rtdb.europe-west1.firebasedatabase.app`).
 6. Commit and push the change.
 
-These Firebase values are not secret. Every Firebase web app exposes them in the browser.
+Leave out `apiKey`. The game only uses the Realtime Database, which does not need it, and GitHub's secret scanning flags Google API keys committed to a repository.
 
 ### 2. Turn on GitHub Pages
 

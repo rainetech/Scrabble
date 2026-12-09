@@ -27,7 +27,7 @@ class FirebaseStore {
       import(`${base}/firebase-database.js`),
     ]);
     const cfg = emulator
-      ? { apiKey: 'demo', projectId: 'demo-tessera', databaseURL: `http://${emulator}?ns=demo-tessera` }
+      ? { projectId: 'demo-tessera', databaseURL: `http://${emulator}?ns=demo-tessera` }
       : firebaseConfig;
     this.app = appMod.initializeApp(cfg);
     this.db = dbMod.getDatabase(this.app);
