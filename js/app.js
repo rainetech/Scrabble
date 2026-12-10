@@ -3,6 +3,9 @@ import { Board3D } from './scene.js';
 import { createStore } from './store.js';
 import { loadDictionary, dictionaryReady, isWord, define } from './dictionary.js';
 import { PIN_HASH } from './config.js';
+import { kindOf, engineOf } from './games.js';
+import { createQuintetUi } from './quintet/ui.js';
+import { cardDataUrl } from './quintet/cards.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -48,6 +51,8 @@ const app = {
   lastAway: 0,
   shownResults: new Set(),
   dictMode: localStorage.getItem('tessera.dict') || 'friendly',
+  kind: localStorage.getItem('tessera.kind') === 'quintet' ? 'quintet' : 'tessera',
+  quintet: null,
   sound: localStorage.getItem('tessera.sound') !== 'off',
 };
 window.__tessera = app; // for debugging and automated tests
@@ -58,6 +63,10 @@ window.__tessera = app; // for debugging and automated tests
 async function boot() {
   app.me = loadMe();
   bindUi();
+  app.quintet = createQuintetUi({
+    app, $, esc, toast, modal, confirmDialog, sfx, show, tx, ago, modalOpen,
+    isHotseat, myIndex, controlIndex, canAct, curtainUp,
+  });
   app.scene = new Board3D($('#stage'), { onPlace, onReturn, onReorder, onSelect: () => {} });
   try {
     await app.scene.init();
@@ -127,10 +136,14 @@ function show(name) {
   if (app.screen !== name) for (const close of [...openModals]) close(null);
   app.screen = name;
   for (const s of $$('.screen')) s.hidden = s.id !== `screen-${name}`;
+  // Quintet draws with its own 3D scene; everything else uses the word game's.
+  const q = name === 'quintet';
+  if (app.scene?.renderer) app.scene.setVisible(!q);
+  app.quintet?.setVisible(q);
+  if (name !== 'game' && !q) $('#curtain').hidden = true;
   if (name !== 'game') {
-    $('#curtain').hidden = true;
     hideBlackout(true);
-    document.title = 'Tessera';
+    if (!q) document.title = 'Tessera';
   }
 }
 
@@ -231,6 +244,7 @@ function renderLobby() {
   list.innerHTML = games.map((g) => {
     const mine = g.players.some((p) => p.id === app.me.id);
     const host = hostOf(g);
+    const quintet = kindOf(g) === 'quintet';
     const names = g.players.map((p) => esc(p.name)).join(', ');
     let badge = '';
     let detail = '';
@@ -247,8 +261,15 @@ function renderLobby() {
       const turnP = g.players[g.turn];
       const myTurn = turnP && turnP.id === app.me.id && !g.settings.hotseat;
       badge = myTurn ? '<span class="badge turn">Your turn</span>' : '<span class="badge playing">Playing</span>';
-      detail = `${esc(turnP?.name || '')} to play, ${g.bag.length} tiles left`;
+      detail = quintet
+        ? `${esc(turnP?.name || '')} to play, ${Math.floor(g.deck.length / 2)} cards left`
+        : `${esc(turnP?.name || '')} to play, ${g.bag.length} tiles left`;
       action = `<button class="btn ${mine ? 'primary' : ''}" data-open="${g.id}">${mine ? 'Play' : 'Watch'}</button>`;
+    } else if (quintet) {
+      badge = '<span class="badge finished">Finished</span>';
+      const winners = g.players.filter((p) => p.side === g.winner).map((p) => esc(p.name));
+      detail = winners.length ? `${winners.join(' and ')} won` : 'A draw';
+      action = `<button class="btn" data-open="${g.id}">View</button>`;
     } else {
       const best = [...g.players].sort((a, b) => b.score - a.score)[0];
       badge = '<span class="badge finished">Finished</span>';
@@ -262,7 +283,7 @@ function renderLobby() {
     const avatars = g.players.map((p, k) => `<span class="avatar" style="background:${AVATAR[k % 4]}">${esc(initial(p.name))}</span>`).join('');
     return `<div class="game-row ${mine && g.status !== 'finished' ? 'yours' : ''}">
       <div class="stack">${avatars}</div>
-      <div><div class="title">${badge}${esc(host.name)}'s table</div><div class="sub">${names} &middot; ${detail} &middot; ${ago(g.updatedAt)}</div></div>
+      <div><div class="title">${badge}${esc(host.name)}'s table<span class="kind-tag ${quintet ? 'quintet' : ''}">${quintet ? 'Quintet' : 'Tessera'}</span></div><div class="sub">${names} &middot; ${detail} &middot; ${ago(g.updatedAt)}</div></div>
       <div class="row-actions">${action}${del}</div>
     </div>`;
   }).join('');
@@ -272,11 +293,11 @@ async function createGame() {
   const btn = $('#create-game');
   btn.disabled = true;
   try {
-    const g = R.createGame({
-      id: `g${Date.now().toString(36)}${rand(4)}`,
-      host: app.me,
-      settings: { dictionary: app.dictMode, hotseat: app.store.kind === 'local' },
-    });
+    const id = `g${Date.now().toString(36)}${rand(4)}`;
+    const hotseat = app.store.kind === 'local';
+    const g = app.kind === 'quintet'
+      ? engineOf({ type: 'quintet' }).createGame({ id, host: app.me, settings: { hotseat } })
+      : R.createGame({ id, host: app.me, settings: { dictionary: app.dictMode, hotseat } });
     await app.store.create(g);
     location.hash = `#/game/${g.id}`;
   } catch (err) {
@@ -288,7 +309,7 @@ async function createGame() {
 
 async function joinGame(id) {
   try {
-    await app.store.update(id, (g) => R.addPlayer(g, app.me));
+    await app.store.update(id, (g) => engineOf(g).addPlayer(g, app.me));
     location.hash = `#/game/${id}`;
   } catch (err) {
     toast(err.message, 'bad');
@@ -336,6 +357,7 @@ function stopWatchingGame() {
   app.rackKey = null;
   app.rack = [];
   app.pending.clear();
+  app.quintet?.reset();
 }
 
 function onGameUpdate(g, reopen = false) {
@@ -347,6 +369,10 @@ function onGameUpdate(g, reopen = false) {
       app.scene.setAttract(true);
     }
     renderRoom();
+    return;
+  }
+  if (kindOf(g) === 'quintet') {
+    app.quintet.update(g, prev);
     return;
   }
   const entering = app.screen !== 'game';
@@ -384,7 +410,8 @@ function canAct(g = app.game) {
   return !!g && g.status === 'playing' && ci >= 0 && ci === g.turn && !curtainUp(g);
 }
 
-const turnKey = (g) => `${g.id}:${g.log.length}:${g.turn}`;
+// Identifies one turn, so pass-and-play shows the curtain once per turn.
+const turnKey = (g) => (kindOf(g) === 'quintet' ? `${g.id}:q${g.turnNo}` : `${g.id}:${g.log.length}:${g.turn}`);
 const curtainUp = (g = app.game) => isHotseat(g) && g.status === 'playing' && app.revealed !== turnKey(g);
 
 // ---------------------------------------------------------------------------
@@ -593,7 +620,10 @@ function renderGame() {
   // Pass-and-play curtain
   const curtain = curtainUp(g);
   $('#curtain').hidden = !curtain;
-  if (curtain) $('#curtain-name').textContent = g.players[g.turn].name;
+  if (curtain) {
+    $('#curtain-name').textContent = g.players[g.turn].name;
+    $('#curtain-go').textContent = 'Show my tiles';
+  }
 
   document.title = canAct(g) && !isHotseat(g) ? '● Your turn · Tessera' : 'Tessera';
   renderLog();
@@ -650,7 +680,7 @@ function announce(prev, g) {
 async function tx(fn, expectVersion) {
   if (app.busy) return { ok: false };
   app.busy = true;
-  updatePreview();
+  refreshBusy();
   try {
     const { game, result } = await app.store.update(app.game.id, (g) => {
       if (expectVersion != null && g.version !== expectVersion) {
@@ -664,8 +694,16 @@ async function tx(fn, expectVersion) {
     return { ok: false, error: err };
   } finally {
     app.busy = false;
-    if (app.game) updatePreview();
+    if (app.game) refreshBusy();
   }
+}
+
+/** Re-enables the buttons of whichever game is on screen once a save finishes. */
+function refreshBusy() {
+  const g = app.game;
+  if (!g) return;
+  if (kindOf(g) === 'quintet') app.quintet.renderActions();
+  else if (app.screen === 'game') updatePreview();
 }
 
 const humanList = (arr) => (arr.length <= 1 ? arr.join('') : `${arr.slice(0, -1).join(', ')} and ${arr[arr.length - 1]}`);
@@ -801,7 +839,10 @@ function renderRoom() {
   const isHost = g.createdBy === app.me.id;
   const local = isHotseat(g);
   $('#room-title').textContent = `${host.name}'s table`;
-  $('#room-sub').textContent = `${DICT_LABEL[g.settings.dictionary] || ''} · ${g.players.length} of ${R.MAX_PLAYERS} seats taken`;
+  const quintet = kindOf(g) === 'quintet';
+  $('#room-sub').textContent = quintet
+    ? `Quintet · ${g.players.length} of ${R.MAX_PLAYERS} seats taken`
+    : `Tessera · ${DICT_LABEL[g.settings.dictionary] || ''} · ${g.players.length} of ${R.MAX_PLAYERS} seats taken`;
   const seats = [];
   for (let k = 0; k < R.MAX_PLAYERS; k++) {
     const p = g.players[k];
@@ -823,9 +864,12 @@ function renderRoom() {
   $('#start-game').hidden = !isHost;
   $('#start-game').disabled = g.players.length < R.MIN_PLAYERS;
   let hint;
-  if (local) hint = 'Add everyone who is playing on this device, then start. The screen hides each rack until its owner is ready.';
+  if (local) hint = `Add everyone who is playing on this device, then start. The screen hides each ${quintet ? 'hand' : 'rack'} until its owner is ready.`;
   else if (!mine) hint = 'Join to take a seat at this table.';
-  else if (isHost) hint = g.players.length < 2 ? 'Send the invite link to your colleague. They will need the PIN too.' : 'Everyone here? Start when you are ready. Seat order is drawn at random.';
+  else if (isHost && g.players.length < 2) hint = 'Send the invite link to your colleague. They will need the PIN too.';
+  else if (isHost && quintet && g.players.length === 4) hint = 'Four players play as two pairs, with partners taking alternate turns. Pairs and seats are drawn at random.';
+  else if (isHost && quintet && g.players.length === 3) hint = 'Three players each play alone and need one line of five. Seat order is drawn at random.';
+  else if (isHost) hint = 'Everyone here? Start when you are ready. Seat order is drawn at random.';
   else hint = `Waiting for ${host.name} to start the game.`;
   $('#room-hint').textContent = hint;
 }
@@ -839,7 +883,7 @@ async function leaveRoom() {
     return;
   }
   const r = await tx((g2) => {
-    R.removePlayer(g2, app.me.id);
+    engineOf(g2).removePlayer(g2, app.me.id);
     if (g2.createdBy === app.me.id && g2.players.length) g2.createdBy = g2.players[0].id;
   });
   if (r.ok) location.hash = '#/';
@@ -849,7 +893,7 @@ async function leaveRoom() {
 // Anti peeking: hide the board when the pointer leaves the window or the tab loses focus.
 
 function guarding() {
-  return app.screen === 'game' && app.game?.status === 'playing';
+  return (app.screen === 'game' || app.screen === 'quintet') && app.game?.status === 'playing';
 }
 
 function showBlackout() {
@@ -863,7 +907,7 @@ function showBlackout() {
   if (counting && Date.now() - app.lastAway > 1500) {
     app.lastAway = Date.now();
     const idx = myIndex(g);
-    app.store.update(g.id, (g2) => R.markAway(g2, idx)).catch(() => {});
+    app.store.update(g.id, (g2) => engineOf(g2).markAway(g2, idx)).catch(() => {});
   }
 }
 
@@ -1162,6 +1206,19 @@ function bindUi() {
       });
     });
   });
+  const setKind = (kind) => {
+    app.kind = kind;
+    localStorage.setItem('tessera.kind', kind);
+    $$('#game-kind button').forEach((x) => {
+      x.classList.toggle('on', x.dataset.value === kind);
+      x.setAttribute('aria-checked', String(x.dataset.value === kind));
+    });
+    $('#tessera-opts').hidden = kind !== 'tessera';
+    $('#quintet-opts').hidden = kind !== 'quintet';
+  };
+  $$('#game-kind button').forEach((b) => b.addEventListener('click', () => setKind(b.dataset.value)));
+  $$('#game-kind img[data-card]').forEach((img) => { img.src = cardDataUrl(img.dataset.card, 0.22); });
+  setKind(app.kind);
   $('#create-game').addEventListener('click', createGame);
   $('#me-chip').addEventListener('click', renameDialog);
   $('#games-list').addEventListener('click', (e) => {
@@ -1173,8 +1230,8 @@ function bindUi() {
   });
 
   $$('[data-action="lobby"]').forEach((b) => b.addEventListener('click', () => { location.hash = '#/'; }));
-  $('#join-room').addEventListener('click', () => tx((g) => R.addPlayer(g, app.me)));
-  $('#start-game').addEventListener('click', () => tx((g) => R.startGame(g)));
+  $('#join-room').addEventListener('click', () => tx((g) => engineOf(g).addPlayer(g, app.me)));
+  $('#start-game').addEventListener('click', () => tx((g) => engineOf(g).startGame(g)));
   $('#leave-room').addEventListener('click', leaveRoom);
   $('#copy-link').addEventListener('click', async () => {
     try {
@@ -1186,14 +1243,14 @@ function bindUi() {
   });
   $('#seats').addEventListener('click', (e) => {
     const id = e.target.closest('[data-remove]')?.dataset.remove;
-    if (id) tx((g) => R.removePlayer(g, id));
+    if (id) tx((g) => engineOf(g).removePlayer(g, id));
   });
   $('#add-player').addEventListener('submit', (e) => {
     e.preventDefault();
     const name = $('#add-player-name').value.trim();
     if (!name) return;
     $('#add-player-name').value = '';
-    tx((g) => R.addPlayer(g, { id: `local-${rand(6)}`, name }));
+    tx((g) => engineOf(g).addPlayer(g, { id: `local-${rand(6)}`, name }));
   });
 
   $('#btn-play').addEventListener('click', doPlay);
@@ -1222,7 +1279,8 @@ function bindUi() {
   $('#curtain-go').addEventListener('click', () => {
     app.revealed = turnKey(app.game);
     sfx('turn');
-    renderGame();
+    if (kindOf(app.game) === 'quintet') app.quintet.render();
+    else renderGame();
   });
 
   document.addEventListener('keydown', (e) => {

@@ -1,6 +1,13 @@
 # Tessera
 
-A 3D word tile game for two to four players. Spin and zoom the board, drag tiles from your rack, and play against colleagues in real time from any browser.
+Two 3D table games for two to four players, on one site. Spin and zoom the board, drag tiles or cards, and play against colleagues in real time from any browser.
+
+- Tessera: a word tile game on a 15 x 15 board.
+- Quintet: a card and chip game on a 10 x 10 board. Play a card, put a chip on a matching space, and make lines of five. See [Quintet](#quintet) below.
+
+Pick the game in the lobby before you click Create game. Both games share the PIN, the tables list, the Firebase database and the anti-peeking screen.
+
+## Tessera
 
 - 15 x 15 board with its own premium square layout, 100 tiles, 7 tile racks, 40 point bonus for using all seven
 - Live score preview while you place tiles
@@ -40,13 +47,13 @@ Leave out `apiKey`. The game only uses the Realtime Database, which does not nee
 ### 3. Play
 
 1. Open the site, enter the PIN and your name.
-2. Choose the word check mode and click **Create game**.
+2. Pick Tessera or Quintet. For Tessera, choose the word check mode. Click **Create game**.
 3. Click **Copy invite link** and send it to your colleague (with the PIN). They open it, enter the PIN and their name, and click **Join this table**.
 4. The host clicks **Start game**. Seat order is drawn at random.
 
 Games are saved, so you can close the tab and come back later. The tables list shows whose turn it is.
 
-## Controls
+## Tessera controls
 
 | Action | Mouse | Touch |
 | --- | --- | --- |
@@ -59,7 +66,7 @@ Games are saved, so you can close the tab and come back later. The tables list s
 
 The buttons in the top right reset the view, switch to a top down view, turn the board a quarter turn, open the move log and open the menu (help, sound, end game).
 
-## Rules in brief
+## Tessera rules in brief
 
 - The first word must cover the centre star. Every later word must connect to tiles already on the board, in one row or one column with no gaps.
 - You score every new word you make, including words formed across. Coloured squares multiply letter or word scores, but only on the turn a tile is placed on them.
@@ -73,6 +80,31 @@ Word check modes:
 - **Friendly**: an invalid word bounces back and you can try again.
 - **Strict**: an invalid word costs you the turn.
 - **Off**: anything goes, players decide.
+
+## Quintet
+
+A game of cards and chips, in the same spirit as other connect-five card games, with its own board, cards and rules details.
+
+- The 10 x 10 board shows every card except the jacks twice, plus four free corners. Two 52 card decks are shuffled together.
+- On your turn, play a card from your hand and put a chip on one of the two matching spaces. You then draw a card.
+- Jack of clubs or diamonds: wild. Put a chip on any open space.
+- Jack of hearts or spades: remove one opposing chip, as long as it is not part of a finished line.
+- Make a line of five in a row: across, down or diagonally. The corners count for everyone.
+- Two players, or four players in two pairs, need two lines to win. A second line may share one chip with the first. Three players each play alone and need one line.
+- Hands: 7 cards for two players, 6 for three or four.
+- If both spaces for a card are taken, it is a dead card. You can trade it for a new one once per turn, then still play.
+- If you cannot play at all, you can pass. If every player passes in a row, or someone ends the game from the menu, the side with the most lines wins, and equal lines are a draw.
+
+Controls:
+
+| Action | Mouse | Touch |
+| --- | --- | --- |
+| Pick a card | Click it (its spaces glow) | Tap it |
+| Choose a space | Click a glowing space, or drag the card onto it | Tap a glowing space |
+| Confirm / change your mind | Enter or Place chip / Esc or Cancel | Place chip / Cancel |
+| Shortcut | Click a space and the matching card is picked for you | Tap a space |
+
+The board, view and menu buttons work as in Tessera. Playing on one device, a "Show my cards" screen hides each hand until the next player is ready.
 
 ## Changing the PIN
 
@@ -97,8 +129,14 @@ Both are there to keep a friendly game friendly, not to stop a determined cheat:
 index.html            Page structure
 css/style.css         Styling
 js/app.js             Screens, turns, dialogs, blackout, sounds
-js/scene.js           3D board, tiles, rack, camera and drag and drop (three.js)
-js/rules.js           Board layout, tile bag, move checking and scoring
+js/games.js           The list of games and which rules engine each table uses
+js/scene.js           Tessera 3D board, tiles, rack, camera and drag and drop (three.js)
+js/rules.js           Tessera board layout, tile bag, move checking and scoring
+js/quintet/rules.js   Quintet board layout, deck, moves, lines and winning
+js/quintet/scene.js   Quintet 3D board, chips, card hand and camera
+js/quintet/cards.js   Quintet card faces, drawn in code
+js/quintet/look.js    Quintet colours, suit shapes and card names
+js/quintet/ui.js      Quintet screen: turns, actions, move log, results
 js/store.js           Firebase sync, plus the on-device fallback
 js/dictionary.js      Word list loading and definitions lookup
 js/config.js          Firebase settings and PIN hash
@@ -107,7 +145,7 @@ words/extra.txt       Newer words added on top (qi, za, email, app, ...)
 vendor/three.min.js   three.js r187 with OrbitControls, RoundedBoxGeometry, RoomEnvironment
 fonts/                Fraunces and DM Sans (SIL Open Font License)
 database.rules.json   Firebase security rules
-tests/                Rules engine tests
+tests/                Rules engine tests for both games
 ```
 
 To add words, put them one per line in `words/extra.txt`.
@@ -122,10 +160,10 @@ python3 -m http.server 8080
 
 Then open <http://localhost:8080>. Add `?tab` to the address to give each browser tab its own player, which lets you try online play against yourself once Firebase is set up. Add `?local` to skip Firebase and play pass-and-play on one device; nothing is written to the shared database in that mode.
 
-Run the rules tests with:
+Run the rules tests for both games with:
 
 ```bash
-node --test tests/rules.test.mjs
+node --test tests/*.test.mjs
 ```
 
 Definitions come from the free [Free Dictionary API](https://dictionaryapi.dev/).

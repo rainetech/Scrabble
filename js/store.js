@@ -1,6 +1,6 @@
 // Game storage. FirebaseStore syncs games live between players; LocalStore keeps them in this
 // browser (used until Firebase is configured, and for pass-and-play on one device).
-import { normalizeGame } from './rules.js';
+import { normalizeAny as normalizeGame } from './games.js';
 import { firebaseConfig, DB_ROOT } from './config.js';
 
 const FIREBASE_VERSION = '13.4.0';

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tessera</title>
-  <meta name="description" content="A 3D word tile game for two to four players.">
+  <meta name="description" content="3D word and card games for two to four players.">
   <meta name="theme-color" content="#0b1020">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='6' width='52' height='52' rx='12' fill='%23f3ead7'/%3E%3Ctext x='29' y='44' font-family='Georgia' font-weight='700' font-size='34' text-anchor='middle' fill='%2318203a'%3ET%3C/text%3E%3Ctext x='49' y='53' font-family='Arial' font-weight='700' font-size='11' text-anchor='end' fill='%2318203a'%3E1%3C/text%3E%3C/svg%3E">
   <link rel="preload" href="fonts/fraunces-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -19,7 +19,7 @@
   <section id="screen-gate" class="screen" hidden>
     <div class="panel gate">
       <div class="brand brand-lg"><span class="brand-tile">T<small>1</small></span><span>Tessera</span></div>
-      <p class="tagline">The word game for two to four players</p>
+      <p class="tagline">Word tiles and card chips for two to four players</p>
       <div class="pin-dots" aria-live="polite"><i></i><i></i><i></i><i></i></div>
       <p class="pin-error" role="alert" hidden>That PIN didn't work. Try again.</p>
       <div class="keypad" role="group" aria-label="PIN keypad">
@@ -59,12 +59,26 @@
       <div class="panel create">
         <h2>New game</h2>
         <p class="muted">Start a table, then your colleagues join from this site. Two to four players.</p>
-        <label class="field-label">Word check</label>
-        <div class="segmented" id="dict-mode" role="radiogroup">
-          <button type="button" data-value="friendly" class="on" role="radio" aria-checked="true">Friendly<small>Invalid words bounce back</small></button>
-          <button type="button" data-value="strict" role="radio" aria-checked="false">Strict<small>Invalid word loses the turn</small></button>
-          <button type="button" data-value="off" role="radio" aria-checked="false">Off<small>Players decide</small></button>
+        <label class="field-label">Game</label>
+        <div class="game-pick" id="game-kind" role="radiogroup">
+          <button type="button" data-value="tessera" class="on" role="radio" aria-checked="true">
+            <span class="pick-art tiles"><span class="mini-tile">W</span><span class="mini-tile">O</span><span class="mini-tile">R</span></span>
+            <b>Tessera</b><small>Build words on a 15 by 15 board</small>
+          </button>
+          <button type="button" data-value="quintet" role="radio" aria-checked="false">
+            <span class="pick-art cards"><img alt="" data-card="AS"><img alt="" data-card="KH"><i class="mini-chip"></i></span>
+            <b>Quintet</b><small>Play cards, place chips, make lines of five</small>
+          </button>
         </div>
+        <div id="tessera-opts">
+          <label class="field-label">Word check</label>
+          <div class="segmented" id="dict-mode" role="radiogroup">
+            <button type="button" data-value="friendly" class="on" role="radio" aria-checked="true">Friendly<small>Invalid words bounce back</small></button>
+            <button type="button" data-value="strict" role="radio" aria-checked="false">Strict<small>Invalid word loses the turn</small></button>
+            <button type="button" data-value="off" role="radio" aria-checked="false">Off<small>Players decide</small></button>
+          </div>
+        </div>
+        <p class="pick-note" id="quintet-opts" hidden>Two players, or four in two pairs, need two lines of five to win. Three players each play alone and need one.</p>
         <button class="btn primary wide" id="create-game">Create game</button>
         <p class="local-note" id="local-note" hidden>Running on this device only. Add your Firebase settings to <code>js/config.js</code> to play online. Until then you can pass the device around.</p>
       </div>
@@ -161,6 +175,64 @@
       </div>
       <p class="muted small">Tap a word to look it up.</p>
       <ol class="log" id="log-list"></ol>
+    </aside>
+  </section>
+
+  <!-- Quintet HUD -->
+  <section id="screen-quintet" class="screen game quintet" hidden>
+    <header class="hud-top">
+      <button class="icon-btn" data-action="lobby" title="Back to tables">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="scoreboard" id="q-sides"></div>
+      <div class="hud-tools">
+        <span class="pill bag" title="Cards left in the deck"><svg viewBox="0 0 24 24" width="16" height="16"><rect x="6" y="4" width="12" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 4.5V3.5a1 1 0 011-1h9a1 1 0 011 1v14" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".6"/></svg><span id="q-deck">0</span></span>
+        <button class="icon-btn" id="q-view" title="Reset view">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="icon-btn" id="q-top" title="Top down view">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4 10h16M4 14h16M10 4v16M14 4v16" stroke="currentColor" stroke-width="1.2" opacity=".6"/></svg>
+        </button>
+        <button class="icon-btn" id="q-rotate" title="Turn the board">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 12h6M12 9v6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".7"/></svg>
+        </button>
+        <button class="icon-btn" id="q-help" title="How to play">
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.6 9.4a2.5 2.5 0 014.8.9c0 1.7-2.4 2.1-2.4 3.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.1" fill="currentColor"/></svg>
+        </button>
+        <button class="icon-btn" id="q-log" title="Moves">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M5 6h14M5 12h14M5 18h9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn" id="q-menu" title="More">
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <figure class="q-last" id="q-last" hidden><img alt=""><figcaption><span></span></figcaption></figure>
+
+    <div class="turn-line" id="q-turn"></div>
+
+    <div class="action-bar" id="q-actions">
+      <button class="btn glass" id="q-cancel" title="Change your mind (Esc)">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Cancel</span>
+      </button>
+      <button class="btn glass" id="q-trade" title="Swap a card whose spaces are both taken">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M7 4L4 7l3 3M4 7h13M17 20l3-3-3-3M20 17H7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Trade dead card</span>
+      </button>
+      <button class="btn glass" id="q-pass" title="No card can be played">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M5 12h12m0 0l-5-5m5 5l-5 5M20 5v14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Pass</span>
+      </button>
+      <button class="btn primary play" id="q-play" title="Confirm your move (Enter)"><span>Place chip</span></button>
+    </div>
+
+    <aside class="drawer" id="q-log-drawer" aria-label="Moves" hidden>
+      <div class="drawer-head">
+        <h3>Moves</h3>
+        <button class="icon-btn small" id="q-close-log" title="Close">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <ol class="log" id="q-log-list"></ol>
     </aside>
   </section>
 

@@ -679,6 +679,14 @@ export class Board3D {
     this.flyTo({ pos: t.clone().add(off), target: t.clone() });
   }
 
+  /** Hides the canvas and stops drawing, while another game's scene has the stage. */
+  setVisible(on) {
+    this.paused = !on;
+    this.renderer.domElement.style.display = on ? '' : 'none';
+    if (!on) this.bubbleEl.hidden = true;
+    this.dirty = true;
+  }
+
   setAttract(on) {
     this.attract = on;
     this.controls.autoRotate = on;
@@ -965,6 +973,7 @@ export class Board3D {
     const t = performance.now();
     const dt = Math.min((t - this.lastT) / 1000, 0.05);
     this.lastT = t;
+    if (this.paused) return;
     let moving = false;
 
     if (this.fly) {
