@@ -86,6 +86,7 @@ Word check modes:
 A game of cards and chips, in the same spirit as other connect-five card games, with its own board, cards and rules details.
 
 - The 10 x 10 board shows every card except the jacks twice, plus four free corners. Two 52 card decks are shuffled together.
+- The board takes the shape of your screen: its spaces are wide on a laptop and tall on a phone, so it always fills the room it has.
 - On your turn, play a card from your hand and put a chip on one of the two matching spaces. You then draw a card.
 - Jack of clubs or diamonds: wild. Put a chip on any open space.
 - Jack of hearts or spades: remove one opposing chip, as long as it is not part of a finished line.

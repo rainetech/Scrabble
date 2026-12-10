@@ -7,19 +7,26 @@ import { CARD_PX, drawCard, drawSuit, starPath, spaced, inkPair } from './cards.
 
 const { OrbitControls, RoundedBoxGeometry, RoomEnvironment } = THREE;
 
-const HALF = N / 2;
 const CHIP_R = 0.37;
 const CHIP_H = 0.13;
 const BASE_Y = 0.006;
 const CARD_W = 0.7;
 const CARD_H = 0.98;
 
+// The size of one space in world units. The board takes whichever shape fills the screen
+// best: the shorter side of a space is always 1 (room for a chip), the longer side is up
+// to MAX_STRETCH, so the board is wide on a laptop and tall on a phone.
+const MAX_STRETCH = 1.6;
+const cell = { w: 1, d: 1 };
+const halfW = () => (N * cell.w) / 2;
+const halfD = () => (N * cell.d) / 2;
+
 const cellToWorld = (i, y = 0, out = new THREE.Vector3()) =>
-  out.set((i % N) - HALF + 0.5, y, Math.floor(i / N) - HALF + 0.5);
+  out.set(((i % N) + 0.5) * cell.w - halfW(), y, (Math.floor(i / N) + 0.5) * cell.d - halfD());
 
 const worldToCell = (x, z) => {
-  const c = Math.floor(x + HALF);
-  const r = Math.floor(z + HALF);
+  const c = Math.floor((x + halfW()) / cell.w);
+  const r = Math.floor((z + halfD()) / cell.d);
   if (r < 0 || r >= N || c < 0 || c >= N) return -1;
   return r * N + c;
 };
@@ -116,15 +123,15 @@ export class QuintetScene {
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.addEventListener('change', () => {
       const t = this.controls.target;
-      t.x = clamp(t.x, -6, 6);
-      t.z = clamp(t.z, -6, 6);
+      t.x = clamp(t.x, -halfW() - 1, halfW() + 1);
+      t.z = clamp(t.z, -halfD() - 1, halfD() + 1);
       t.y = 0;
       this.dirty = true;
     });
     this.controls.addEventListener('start', () => { this.fly = null; });
 
     scene.add(new THREE.HemisphereLight(0xc8d6ff, 0x20162a, 0.55));
-    const key = new THREE.DirectionalLight(0xfff0da, 2.3);
+    const key = (this.keyLight = new THREE.DirectionalLight(0xfff0da, 2.3));
     key.position.set(6, 13, 8);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -142,66 +149,8 @@ export class QuintetScene {
     ground.receiveShadow = true;
     scene.add(ground);
 
-    const frame = new THREE.Mesh(
-      new RoundedBoxGeometry(N + 0.9, 0.6, N + 0.9, 6, 0.26),
-      new THREE.MeshPhysicalMaterial({ color: 0x141b30, roughness: 0.32, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.15 }),
-    );
-    frame.position.y = -0.3;
-    frame.castShadow = true;
-    frame.receiveShadow = true;
-    scene.add(frame);
-
-    const gold = new THREE.MeshStandardMaterial({ color: 0xd6a84e, metalness: 1, roughness: 0.28 });
-    const off = HALF + 0.12;
-    for (const [w, d, x, z] of [[N + 0.31, 0.07, 0, -off], [N + 0.31, 0.07, 0, off], [0.07, N + 0.31, -off, 0], [0.07, N + 0.31, off, 0]]) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, d), gold);
-      bar.position.set(x, 0.005, z);
-      scene.add(bar);
-    }
-
-    const { color, bump, glow } = this.drawBoardTextures();
-    const surface = new THREE.Mesh(
-      new THREE.PlaneGeometry(N, N),
-      new THREE.MeshStandardMaterial({
-        map: color, bumpMap: bump, bumpScale: 2, roughness: 0.6, metalness: 0.04,
-        emissive: 0xffffff, emissiveMap: glow, emissiveIntensity: 0.35,
-      }),
-    );
-    surface.rotation.x = -Math.PI / 2;
-    surface.position.y = 0.002;
-    surface.receiveShadow = true;
-    scene.add(surface);
-
-    // When a card is chosen, the spaces it cannot use dim and the ones it can use glow.
-    const hlTex = this.glowTexture();
-    const hlMat = (c, o) => new THREE.MeshBasicMaterial({ map: hlTex, color: c, transparent: true, opacity: o, depthWrite: false });
-    this.hlMats = { place: hlMat(0xffb52e, 1), remove: hlMat(0xff5a3c, 1) };
-    const hlGeo = new THREE.PlaneGeometry(1.02, 1.02);
-    const dimGeo = new THREE.PlaneGeometry(1, 1);
     this.dimMat = new THREE.MeshBasicMaterial({ color: 0x070b16, transparent: true, opacity: 0, depthWrite: false });
-    this.hl = [];
-    this.dim = [];
-    for (let i = 0; i < CELLS; i++) {
-      const m = new THREE.Mesh(hlGeo, this.hlMats.place);
-      m.rotation.x = -Math.PI / 2;
-      cellToWorld(i, 0.012, m.position);
-      m.visible = false;
-      m.renderOrder = 2;
-      scene.add(m);
-      this.hl.push(m);
-      const d = new THREE.Mesh(dimGeo, this.dimMat);
-      d.rotation.x = -Math.PI / 2;
-      cellToWorld(i, 0.008, d.position);
-      d.visible = false;
-      d.renderOrder = 1;
-      scene.add(d);
-      this.dim.push(d);
-    }
-    this.hover = new THREE.Mesh(hlGeo, new THREE.MeshBasicMaterial({ map: hlTex, color: 0xfff0c0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.hover.rotation.x = -Math.PI / 2;
-    this.hover.visible = false;
-    this.hover.renderOrder = 3;
-    scene.add(this.hover);
+    this.buildBoard();
 
     // Ring under the most recent move, and a ripple when a move arrives.
     const ringGeo = new THREE.RingGeometry(0.43, 0.485, 56);
@@ -231,105 +180,245 @@ export class QuintetScene {
     scene.add(this.xMark);
   }
 
-  drawBoardTextures() {
-    const px = 200;
-    const n = N * px;
-    const mk = () => {
-      const c = document.createElement('canvas');
-      c.width = c.height = n;
-      return [c, c.getContext('2d')];
+  /**
+   * The board itself: frame, gold trim, printed spaces, and the glow and dim overlays for
+   * each space. Built for the current space size, and rebuilt when the shape changes.
+   */
+  buildBoard() {
+    const group = (this.boardGroup = new THREE.Group());
+    const W = N * cell.w;
+    const D = N * cell.d;
+
+    const frame = new THREE.Mesh(
+      new RoundedBoxGeometry(W + 0.9, 0.6, D + 0.9, 6, 0.26),
+      new THREE.MeshPhysicalMaterial({ color: 0x141b30, roughness: 0.32, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.15 }),
+    );
+    frame.position.y = -0.3;
+    frame.castShadow = true;
+    frame.receiveShadow = true;
+    group.add(frame);
+
+    const gold = new THREE.MeshStandardMaterial({ color: 0xd6a84e, metalness: 1, roughness: 0.28 });
+    const ox = W / 2 + 0.12;
+    const oz = D / 2 + 0.12;
+    for (const [w, d, x, z] of [[W + 0.31, 0.07, 0, -oz], [W + 0.31, 0.07, 0, oz], [0.07, D + 0.31, -ox, 0], [0.07, D + 0.31, ox, 0]]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, d), gold);
+      bar.position.set(x, 0.005, z);
+      group.add(bar);
+    }
+
+    const { color, bump, glow } = this.drawBoardTextures();
+    const surface = new THREE.Mesh(
+      new THREE.PlaneGeometry(W, D),
+      new THREE.MeshStandardMaterial({
+        map: color, bumpMap: bump, bumpScale: 2, roughness: 0.6, metalness: 0.04,
+        emissive: 0xffffff, emissiveMap: glow, emissiveIntensity: 0.35,
+      }),
+    );
+    surface.rotation.x = -Math.PI / 2;
+    surface.position.y = 0.002;
+    surface.receiveShadow = true;
+    group.add(surface);
+
+    // When a card is chosen, the spaces it cannot use dim and the ones it can use glow.
+    const hlTex = this.glowTexture();
+    const hlMat = (c, o) => new THREE.MeshBasicMaterial({ map: hlTex, color: c, transparent: true, opacity: o, depthWrite: false });
+    this.hlMats = { place: hlMat(0xffb52e, 1), remove: hlMat(0xff5a3c, 1) };
+    const hlGeo = new THREE.PlaneGeometry(cell.w + 0.02, cell.d + 0.02);
+    const dimGeo = new THREE.PlaneGeometry(cell.w, cell.d);
+    this.hl = [];
+    this.dim = [];
+    for (let i = 0; i < CELLS; i++) {
+      const m = new THREE.Mesh(hlGeo, this.hlMats.place);
+      m.rotation.x = -Math.PI / 2;
+      cellToWorld(i, 0.012, m.position);
+      m.visible = false;
+      m.renderOrder = 2;
+      group.add(m);
+      this.hl.push(m);
+      const d = new THREE.Mesh(dimGeo, this.dimMat);
+      d.rotation.x = -Math.PI / 2;
+      cellToWorld(i, 0.008, d.position);
+      d.visible = false;
+      d.renderOrder = 1;
+      group.add(d);
+      this.dim.push(d);
+    }
+    this.hover = new THREE.Mesh(hlGeo, new THREE.MeshBasicMaterial({ map: hlTex, color: 0xfff0c0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.hover.rotation.x = -Math.PI / 2;
+    this.hover.visible = false;
+    this.hover.renderOrder = 3;
+    group.add(this.hover);
+    this.hoverCell = -1;
+    this.scene.add(group);
+
+    // The shadow covers the whole board, whatever its shape.
+    const m = Math.max(W, D) / 2 + 3;
+    Object.assign(this.keyLight.shadow.camera, { left: -m, right: m, top: m, bottom: -m });
+    this.keyLight.shadow.camera.updateProjectionMatrix();
+  }
+
+  disposeBoard() {
+    const group = this.boardGroup;
+    if (!group) return;
+    group.removeFromParent();
+    const done = new Set();
+    const free = (x) => {
+      if (!x || done.has(x)) return;
+      done.add(x);
+      x.dispose();
     };
-    const [cc, g] = mk();
-    const [bc, b] = mk();
-    const [ec, e] = mk();
+    group.traverse((o) => {
+      free(o.geometry);
+      if (o.material && o.material !== this.dimMat) {
+        free(o.material.map);
+        free(o.material.bumpMap);
+        free(o.material.emissiveMap);
+        free(o.material);
+      }
+    });
+    free(this.hlMats.place);
+    free(this.hlMats.remove);
+    this.boardGroup = null;
+  }
+
+  /** Gives the spaces a new size and moves everything on the board to match. */
+  setBoardShape(w, d) {
+    if (this.boardGroup && Math.abs(cell.w - w) < 1e-3 && Math.abs(cell.d - d) < 1e-3) return;
+    cell.w = w;
+    cell.d = d;
+    this.disposeBoard();
+    this.buildBoard();
+    for (const [i, rec] of this.chips) cellToWorld(i, rec.group.position.y, rec.group.position);
+    for (const rec of this.leaving) rec.group.removeFromParent();
+    this.leaving = [];
+    for (const b of this.bars) b.group.removeFromParent();
+    this.bars = this.state.lines.map((l) => this.makeBar(l, false));
+    if (this.state.last && this.state.last.cell >= 0) cellToWorld(this.state.last.cell, 0.012, this.lastRing.position);
+    this.updateHighlights();
+    this.dirty = true;
+  }
+
+  drawBoardTextures() {
+    // Colour at full detail; the bump and glow maps only need half.
+    const unit = 190; // texture pixels per world unit
+    const pw = Math.round(unit * cell.w);
+    const ph = Math.round(unit * cell.d);
+    const W = N * pw;
+    const H = N * ph;
+    const mk = (k) => {
+      const c = document.createElement('canvas');
+      c.width = Math.round(W * k);
+      c.height = Math.round(H * k);
+      const ctx = c.getContext('2d');
+      ctx.scale(k, k);
+      return [c, ctx];
+    };
+    const [cc, g] = mk(1);
+    const [bc, b] = mk(0.5);
+    const [ec, e] = mk(0.5);
     g.fillStyle = '#0d1324';
-    g.fillRect(0, 0, n, n);
+    g.fillRect(0, 0, W, H);
     b.fillStyle = '#000';
-    b.fillRect(0, 0, n, n);
+    b.fillRect(0, 0, W, H);
     e.fillStyle = '#000';
-    e.fillRect(0, 0, n, n);
+    e.fillRect(0, 0, W, H);
     const pad = 8;
     const round = (ctx, x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
 
     for (let i = 0; i < CELLS; i++) {
-      const x = (i % N) * px + pad;
-      const y = Math.floor(i / N) * px + pad;
-      const w = px - pad * 2;
+      const x = (i % N) * pw + pad;
+      const y = Math.floor(i / N) * ph + pad;
+      const w = pw - pad * 2;
+      const h = ph - pad * 2;
       const cx = x + w / 2;
+      const cy = y + h / 2;
+      const k = Math.min(w, h) / 184; // the art was drawn for a 184 pixel square space
       if (isCorner(i)) {
-        const grad = g.createRadialGradient(cx, y + w * 0.45, 10, cx, y + w / 2, w * 0.75);
+        const sy = cy - h * 0.07;
+        const grad = g.createRadialGradient(cx, sy, 10 * k, cx, cy, Math.max(w, h) * 0.75);
         grad.addColorStop(0, '#2c3b68');
         grad.addColorStop(1, '#111830');
         g.fillStyle = grad;
-        round(g, x, y, w, w, 20);
+        round(g, x, y, w, h, 20 * k);
         g.fill();
         g.strokeStyle = 'rgba(230, 184, 92, 0.7)';
         g.lineWidth = 3;
-        round(g, x + 10, y + 10, w - 20, w - 20, 14);
+        round(g, x + 10 * k, y + 10 * k, w - 20 * k, h - 20 * k, 14 * k);
         g.stroke();
         g.save();
         g.strokeStyle = 'rgba(230, 184, 92, 0.35)';
         g.lineWidth = 2;
-        for (let k = 0; k < 32; k++) {
-          const a = (k / 32) * Math.PI * 2;
+        for (let a = 0; a < 32; a++) {
+          const t = (a / 32) * Math.PI * 2;
           g.beginPath();
-          g.moveTo(cx + Math.cos(a) * 40, y + w * 0.43 + Math.sin(a) * 40);
-          g.lineTo(cx + Math.cos(a) * 70, y + w * 0.43 + Math.sin(a) * 70);
+          g.moveTo(cx + Math.cos(t) * 40 * k, sy + Math.sin(t) * 40 * k);
+          g.lineTo(cx + Math.cos(t) * 70 * k, sy + Math.sin(t) * 70 * k);
           g.stroke();
         }
         g.restore();
-        const sg = g.createLinearGradient(cx, y + 30, cx, y + 130);
+        const sg = g.createLinearGradient(cx, sy - 54 * k, cx, sy + 54 * k);
         sg.addColorStop(0, '#ffe7a8');
         sg.addColorStop(1, '#c98f2e');
-        starPath(g, cx, y + w * 0.43, 54, 20);
+        starPath(g, cx, sy, 54 * k, 20 * k);
         g.fillStyle = sg;
         g.fill();
-        starPath(e, cx, y + w * 0.43, 54, 20);
+        starPath(e, cx, sy, 54 * k, 20 * k);
         e.fillStyle = '#a8761f';
         e.fill();
         g.fillStyle = '#e6b85c';
-        g.font = '700 21px "DM Sans", system-ui, sans-serif';
+        g.font = `700 ${21 * k}px "DM Sans", system-ui, sans-serif`;
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        spaced(g, 'FREE', cx, y + w * 0.85, 7);
+        spaced(g, 'FREE', cx, cy + h * 0.35, 7 * k);
         b.fillStyle = '#777';
-        round(b, x + 2, y + 2, w - 4, w - 4, 20);
+        round(b, x + 2, y + 2, w - 4, h - 4, 20 * k);
         b.fill();
         continue;
       }
       const card = LAYOUT[i];
       const ink = inkPair(card);
-      const grad = g.createLinearGradient(x, y, x + w * 0.4, y + w);
+      const grad = g.createLinearGradient(x, y, x + w * 0.4, y + h);
       grad.addColorStop(0, '#fffbf3');
       grad.addColorStop(1, '#ece1c8');
       g.fillStyle = grad;
-      round(g, x, y, w, w, 20);
+      round(g, x, y, w, h, 20 * k);
       g.fill();
-      const fr = g.createLinearGradient(x, y, x, y + w);
+      const fr = g.createLinearGradient(x, y, x, y + h);
       fr.addColorStop(0, 'rgba(226, 182, 96, 0.85)');
       fr.addColorStop(1, 'rgba(160, 112, 40, 0.85)');
       g.strokeStyle = fr;
       g.lineWidth = 3;
-      round(g, x + 9, y + 9, w - 18, w - 18, 13);
+      round(g, x + 9 * k, y + 9 * k, w - 18 * k, h - 18 * k, 13 * k);
       g.stroke();
       // Tiny gold diamonds in the corners
       g.fillStyle = 'rgba(196, 150, 66, 0.8)';
-      for (const [dx, dy] of [[20, 20], [w - 20, 20], [20, w - 20], [w - 20, w - 20]]) {
+      const dm = 20 * k;
+      for (const [dx, dy] of [[dm, dm], [w - dm, dm], [dm, h - dm], [w - dm, h - dm]]) {
         g.save();
         g.translate(x + dx, y + dy);
         g.rotate(Math.PI / 4);
-        g.fillRect(-4, -4, 8, 8);
+        g.fillRect(-4 * k, -4 * k, 8 * k, 8 * k);
         g.restore();
       }
       const label = rankLabel(card);
       g.fillStyle = ink[1];
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.font = `800 ${label.length > 1 ? 68 : 80}px Fraunces, Georgia, serif`;
-      g.fillText(label, cx, y + w * 0.35);
-      drawSuit(g, card[1], cx, y + w * 0.71, 64, ink);
+      g.font = `800 ${(label.length > 1 ? 68 : 80) * k}px Fraunces, Georgia, serif`;
+      if (w / h > 1.2) {
+        // A wide space: rank and suit side by side.
+        const gap = Math.min(w * 0.17, h * 0.3);
+        g.fillText(label, cx - gap, cy + 3 * k);
+        drawSuit(g, card[1], cx + gap, cy, 64 * k, ink);
+      } else {
+        // A square or tall space: rank above suit.
+        const span = Math.min(h, w * 1.35);
+        g.fillText(label, cx, cy - span * 0.15);
+        drawSuit(g, card[1], cx, cy + span * 0.21, 64 * k, ink);
+      }
       b.fillStyle = '#fff';
-      round(b, x + 2, y + 2, w - 4, w - 4, 20);
+      round(b, x + 2, y + 2, w - 4, h - 4, 20 * k);
       b.fill();
     }
     const tex = (c, srgb) => {
@@ -342,16 +431,20 @@ export class QuintetScene {
   }
 
   glowTexture() {
-    const s = 256;
+    // Same stroke width on every side of a space, whatever its shape.
+    const k = 256 / Math.min(cell.w, cell.d);
+    const sw = Math.round(k * cell.w);
+    const sh = Math.round(k * cell.d);
     const c = document.createElement('canvas');
-    c.width = c.height = s;
+    c.width = sw;
+    c.height = sh;
     const g = c.getContext('2d');
     g.shadowColor = '#fff';
     g.shadowBlur = 22;
     g.strokeStyle = '#fff';
     g.lineWidth = 16;
     g.beginPath();
-    g.roundRect(22, 22, s - 44, s - 44, 30);
+    g.roundRect(22, 22, sw - 44, sh - 44, 30);
     g.stroke();
     g.shadowBlur = 0;
     g.fillStyle = 'rgba(255,255,255,0.10)';
@@ -806,7 +899,7 @@ export class QuintetScene {
   }
 
   /** A scratch camera aimed like the real one would be for a given pose. */
-  poseCam(polar, target, d) {
+  poseCam(polar, target, d, az = 0) {
     const { w, h } = this.size;
     const cam = this.fitCam || (this.fitCam = new THREE.PerspectiveCamera());
     cam.fov = this.camera.fov;
@@ -815,34 +908,41 @@ export class QuintetScene {
     cam.far = 200;
     cam.setViewOffset(w, h, 0, this.viewShift(), w, h);
     cam.updateProjectionMatrix();
-    cam.position.set(target.x, target.y + Math.cos(polar) * d, target.z + Math.sin(polar) * d);
+    const flat = Math.sin(polar) * d;
+    cam.position.set(target.x + Math.sin(az) * flat, target.y + Math.cos(polar) * d, target.z + Math.cos(az) * flat);
     cam.lookAt(target);
     cam.updateMatrixWorld();
     return cam;
   }
 
-  /** Where the board's frame lands on screen for a pose: its bounds and far edge width. */
-  boardBounds(polar, target, d) {
+  /** Where the board's frame lands on screen for a pose: its bounds and the area of its top. */
+  boardBounds(polar, target, d, az = 0) {
     const { w, h } = this.size;
-    const cam = this.poseCam(polar, target, d);
-    const E = HALF + 0.45;
+    const cam = this.poseCam(polar, target, d, az);
+    const ex = halfW() + 0.45;
+    const ez = halfD() + 0.45;
     const v = new THREE.Vector3();
-    const b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, behind: false, farW: 0 };
-    for (const x of [-E, E]) {
-      for (const z of [-E, E]) {
-        for (const y of [0.02, -0.6]) {
-          v.set(x, y, z).project(cam);
-          const sx = (v.x * 0.5 + 0.5) * w;
-          const sy = (-v.y * 0.5 + 0.5) * h;
-          b.x0 = Math.min(b.x0, sx);
-          b.x1 = Math.max(b.x1, sx);
-          b.y0 = Math.min(b.y0, sy);
-          b.y1 = Math.max(b.y1, sy);
-          if (v.z > 1) b.behind = true;
-          if (z < 0 && y > 0) b.farW += x > 0 ? sx : -sx;
-        }
+    const b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, behind: false, area: 0 };
+    const top = [];
+    for (const [x, z] of [[-ex, -ez], [ex, -ez], [ex, ez], [-ex, ez]]) {
+      for (const y of [0.02, -0.6]) {
+        v.set(x, y, z).project(cam);
+        const sx = (v.x * 0.5 + 0.5) * w;
+        const sy = (-v.y * 0.5 + 0.5) * h;
+        b.x0 = Math.min(b.x0, sx);
+        b.x1 = Math.max(b.x1, sx);
+        b.y0 = Math.min(b.y0, sy);
+        b.y1 = Math.max(b.y1, sy);
+        if (v.z > 1) b.behind = true;
+        if (y > 0) top.push([sx, sy]);
       }
     }
+    for (let k = 0; k < 4; k++) {
+      const [ax, ay] = top[k];
+      const [bx, by] = top[(k + 1) % 4];
+      b.area += ax * by - bx * ay;
+    }
+    b.area = Math.abs(b.area) / 2;
     return b;
   }
 
@@ -854,15 +954,15 @@ export class QuintetScene {
   }
 
   /** The closest camera distance at which the whole board fits the region. */
-  fitDistance(polar, target) {
+  fitDistance(polar, target, az = 0) {
     const r = this.fitRegion();
     const fits = (d) => {
-      const b = this.boardBounds(polar, target, d);
+      const b = this.boardBounds(polar, target, d, az);
       return !b.behind && b.x0 >= r.left && b.x1 <= r.right && b.y0 >= r.top && b.y1 <= r.bottom;
     };
     let lo = 4;
-    let hi = 90;
-    for (let k = 0; k < 26; k++) {
+    let hi = 120;
+    for (let k = 0; k < 22; k++) {
       const mid = (lo + hi) / 2;
       if (fits(mid)) hi = mid;
       else lo = mid;
@@ -886,7 +986,8 @@ export class QuintetScene {
       return { z, d, b, skew: Math.abs((b.y0 - r.top) - (r.bottom - b.y1)) };
     };
     let pick = null;
-    for (let z = -2; z <= 4.01; z += 0.25) {
+    const reach = halfD() * 0.8;
+    for (let z = -reach * 0.5; z <= reach + 0.01; z += 0.25) {
       const m = measure(z);
       if (!pick || m.skew < pick.skew) pick = m;
     }
@@ -895,8 +996,32 @@ export class QuintetScene {
       const m = measure(z);
       if (m.skew < pick.skew) pick = m;
     }
-    const { b } = pick;
-    return { polar, d: pick.d, target: new THREE.Vector3(0, 0, pick.z), size: b.farW * (b.y1 - b.y0) };
+    return { polar, d: pick.d, target: new THREE.Vector3(0, 0, pick.z), size: pick.b.area };
+  }
+
+  /** A tilted view looks best; a flatter one wins only when it shows the board clearly bigger. */
+  bestFraming() {
+    let pick = null;
+    for (const polar of [0.6, 0.5, 0.42, 0.34]) {
+      const f = this.framing(polar);
+      if (!pick || f.size > pick.size * 1.1) pick = f;
+    }
+    return pick;
+  }
+
+  /** Tries each board shape from square to fully stretched and keeps the one shown largest. */
+  bestShape() {
+    const keep = { ...cell };
+    let best = null;
+    for (const a of [1, 0.9, 1.12, 0.8, 1.25, 0.7, 1.4, 1 / MAX_STRETCH, MAX_STRETCH]) {
+      cell.w = Math.max(1, a);
+      cell.d = Math.max(1, 1 / a);
+      const f = this.bestFraming();
+      if (!best || f.size > best.size * 1.03) best = { ...f, cellW: cell.w, cellD: cell.d };
+    }
+    cell.w = keep.w;
+    cell.d = keep.d;
+    return best;
   }
 
   viewPose(kind) {
@@ -905,14 +1030,9 @@ export class QuintetScene {
       const d = this.fitDistance(0.001, target);
       return { pos: new THREE.Vector3(0, d, 0.01), target };
     }
-    // A tilted view looks best. On a tall narrow screen a flatter one shows the board
-    // much larger, so take it when it is clearly bigger.
-    let pick = null;
-    for (const polar of [0.6, 0.5, 0.42, 0.34]) {
-      const f = this.framing(polar);
-      if (!pick || f.size > pick.size * 1.1) pick = f;
-    }
-    const { polar, d, target } = pick;
+    const best = this.bestShape();
+    this.setBoardShape(best.cellW, best.cellD);
+    const { polar, d, target } = best;
     return { pos: new THREE.Vector3(0, Math.cos(polar) * d, target.z + Math.sin(polar) * d), target };
   }
 
@@ -931,10 +1051,16 @@ export class QuintetScene {
   topView() { this.flyTo(this.viewPose('top')); }
 
   rotateQuarter() {
-    const t = this.controls.target;
+    // Turn the view a quarter, then step back or in so the turned board still fits.
+    const t = this.controls.target.clone();
     const off = this.camera.position.clone().sub(t);
-    off.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-    this.flyTo({ pos: t.clone().add(off), target: t.clone() });
+    const polar = Math.acos(clamp(off.y / off.length(), -1, 1));
+    const az = Math.atan2(off.x, off.z) + Math.PI / 2;
+    t.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+    t.y = 0;
+    const d = this.fitDistance(polar, t, az);
+    const flat = Math.sin(polar) * d;
+    this.flyTo({ pos: new THREE.Vector3(t.x + Math.sin(az) * flat, Math.cos(polar) * d, t.z + Math.cos(az) * flat), target: t });
   }
 
   // ---------------------------------------------------------------------------
