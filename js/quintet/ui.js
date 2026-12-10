@@ -228,8 +228,8 @@ export function createQuintetUi(ctx) {
       if (normal) return choose(normal.id, cell);
       const wild = items.find((t) => Q.isWild(t.card));
       toast(wild
-        ? `That is the ${cardName(Q.LAYOUT[cell])} space. Pick your wild jack first to use it here.`
-        : `That is the ${cardName(Q.LAYOUT[cell])} space, and you don't hold that card.`);
+        ? `That is the ${cardName(Q.layoutOf(g)[cell])} space. Pick your wild jack first to use it here.`
+        : `That is the ${cardName(Q.layoutOf(g)[cell])} space, and you don't hold that card.`);
     } else if (Q.SIDE_CHARS.includes(ch) && ch !== Q.SIDE_CHARS[side]) {
       const rem = items.find((t) => Q.isRemove(t.card) && t.targets.includes(cell));
       if (rem) return choose(rem.id, cell);
@@ -359,6 +359,7 @@ export function createQuintetUi(ctx) {
     const pile = Q.cardsOf(g.discard);
     ui.scene.setState({
       gameId: g.id,
+      layout: Q.layoutOf(g),
       board: g.board,
       lines: g.lines,
       hand: handItems(),

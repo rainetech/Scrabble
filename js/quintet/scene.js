@@ -317,7 +317,8 @@ export class QuintetScene {
     group.add(surface);
 
     // The spaces share one picture of all the cards and each shows its own part of it.
-    const atlas = this.drawSpaceAtlas();
+    this.boardLayout = LAYOUT;
+    const atlas = this.drawSpaceAtlas(LAYOUT);
     this.spaceMat = new THREE.MeshStandardMaterial({ map: atlas.tex, alphaTest: 0.5, roughness: 0.48, metalness: 0, envMapIntensity: 0.45 });
     this.dimMat = new THREE.MeshBasicMaterial({ map: atlas.tex, color: 0x000000, transparent: true, opacity: 0, depthWrite: false });
     const hlTex = this.glowTexture();
@@ -457,8 +458,8 @@ export class QuintetScene {
     return this.texture(c);
   }
 
-  /** Every board card drawn once into a single picture. */
-  drawSpaceAtlas() {
+  /** Every board card drawn once into a single picture, laid out cell by cell like the board. */
+  drawSpaceAtlas(layout) {
     const k = 0.45;
     const cw = Math.round(CARD_PX[0] * k);
     const ch = Math.round(CARD_PX[1] * k);
@@ -473,7 +474,7 @@ export class QuintetScene {
       g.translate((i % N) * CW + pad, Math.floor(i / N) * CH + pad);
       g.scale(cw / CARD_PX[0], ch / CARD_PX[1]);
       if (isCorner(i)) drawCardBack(g, { free: true });
-      else drawCard(g, LAYOUT[i], { board: true });
+      else drawCard(g, layout[i], { board: true });
       g.restore();
     }
     const rect = (i) => {
@@ -482,6 +483,18 @@ export class QuintetScene {
       return { u0: x / AW, u1: (x + cw) / AW, v0: 1 - (y + ch) / AH, v1: 1 - y / AH };
     };
     return { tex: this.texture(c), rect };
+  }
+
+  /** Repaints the board's cards when a game dealt on another layout is shown. */
+  setBoardLayout(layout) {
+    if (!layout || layout === this.boardLayout) return;
+    this.boardLayout = layout;
+    const old = this.spaceMat.map;
+    const { tex } = this.drawSpaceAtlas(layout);
+    this.spaceMat.map = tex;
+    this.dimMat.map = tex;
+    old.dispose();
+    this.dirty = true;
   }
 
   /** A glowing outline the shape of a board card, used to show where a card can go. */
@@ -1281,6 +1294,7 @@ export class QuintetScene {
     this.state = { ...prev, ...next };
     const s = this.state;
     const fresh = prev.gameId !== s.gameId;
+    this.setBoardLayout(s.layout);
     if (fresh) {
       for (const rec of this.chips.values()) rec.group.removeFromParent();
       for (const rec of this.homing) rec.group.removeFromParent();

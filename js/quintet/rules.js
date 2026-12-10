@@ -39,33 +39,83 @@ export const idx = (r, c) => r * N + c;
 /** Splits a string of cards into an array of two character cards. */
 export const cardsOf = (s) => (s ? s.match(/../g) || [] : []);
 
-// Board layout. Every card except the jacks appears twice. The top half runs through the
-// ranks in order with the suits interleaved, and the bottom half is the top half turned
-// round, so each card's second space sits opposite its first and both sides of the table
-// see the same board.
-export const LAYOUT = (() => {
-  const boardRanks = RANKS.filter((r) => r !== 'J');
+// Board layouts. Every card except the jacks appears twice, and the four corners are free.
+// Each game records which layout it was dealt on, so a game in progress keeps its board.
+const BOARD_RANKS = RANKS.filter((r) => r !== 'J');
+
+/** Layout 1, the first board: ranks in order across the top half, turned round below. */
+function rankLayout() {
   const cells = new Array(CELLS).fill('**');
   let k = 0;
   for (let i = 0; i < CELLS / 2; i++) {
     if (isCorner(i)) continue;
-    const card = boardRanks[Math.floor(k / SUITS.length)] + SUITS[k % SUITS.length];
+    const card = BOARD_RANKS[Math.floor(k / SUITS.length)] + SUITS[k % SUITS.length];
     cells[i] = card;
     cells[CELLS - 1 - i] = card;
     k++;
   }
   return cells;
-})();
+}
+
+/** The 96 spaces in clockwise spiral order, from the top left corner in to the centre. */
+function spiralPath() {
+  const out = [];
+  let top = 0, bot = N - 1, left = 0, right = N - 1;
+  while (top <= bot && left <= right) {
+    for (let c = left; c <= right; c++) out.push(idx(top, c));
+    for (let r = top + 1; r <= bot; r++) out.push(idx(r, right));
+    if (top < bot) for (let c = right - 1; c >= left; c--) out.push(idx(bot, c));
+    if (left < right) for (let r = bot - 1; r > top; r--) out.push(idx(r, left));
+    top++; bot--; left++; right--;
+  }
+  return out.filter((i) => !isCorner(i));
+}
+
+// Where the second pack starts as it winds out from the centre: the 8 of spades. Chosen so
+// that no card's two spaces ever fall inside the same line of five.
+const SECOND_PACK_START = 4;
+
+/**
+ * Layout 2, the spiral board. The first pack runs clockwise from the top left corner, each
+ * suit from ace up to king (spades, hearts, clubs, diamonds), so neighbouring spaces are
+ * neighbouring cards. The second pack fills the rest winding back out from the centre,
+ * counting down, which keeps the two copies of every card well apart.
+ */
+function spiralLayout() {
+  const path = spiralPath();
+  const half = path.length / 2;
+  const up = SUITS.flatMap((s) => BOARD_RANKS.map((r) => r + s));
+  const down = SUITS.flatMap((s) => [...BOARD_RANKS].reverse().map((r) => r + s));
+  const second = [...down.slice(SECOND_PACK_START), ...down.slice(0, SECOND_PACK_START)];
+  const cells = new Array(CELLS).fill('**');
+  path.slice(0, half).forEach((i, k) => (cells[i] = up[k]));
+  path.slice(half).reverse().forEach((i, k) => (cells[i] = second[k]));
+  return cells;
+}
 
 /** card -> the two cells that show it */
-export const SPACES = (() => {
+function spacesFor(layout) {
   const m = {};
-  LAYOUT.forEach((card, i) => {
+  layout.forEach((card, i) => {
     if (card === '**') return;
     (m[card] = m[card] || []).push(i);
   });
   return m;
-})();
+}
+
+export const LAYOUTS = { 1: rankLayout(), 2: spiralLayout() };
+/** The layout new games are dealt on. */
+export const LAYOUT_VERSION = 2;
+export const LAYOUT = LAYOUTS[LAYOUT_VERSION];
+export const SPACES = spacesFor(LAYOUT);
+const SPACE_MAPS = { 1: spacesFor(LAYOUTS[1]), 2: SPACES };
+
+/** A game's layout version. Games from before layouts were versioned are on layout 1. */
+export const layoutVersion = (game) => (game && LAYOUTS[game.layout] ? game.layout : 1);
+/** The cards on a game's board, cell by cell ('**' for a free corner). */
+export const layoutOf = (game) => LAYOUTS[layoutVersion(game)];
+/** card -> the two cells that show it, on a game's board. */
+export const spacesOf = (game) => SPACE_MAPS[layoutVersion(game)];
 
 /** Cards each player holds, by player count. */
 export const HAND_SIZE = { 2: 7, 3: 6, 4: 6 };
@@ -119,6 +169,7 @@ export function createGame({ id, host, settings = {}, rng = Math.random }) {
     settings: { hotseat: false, ...settings },
     players: [{ id: host.id, name: host.name, hand: '', side: 0, away: 0 }],
     board: EMPTY_BOARD,
+    layout: LAYOUT_VERSION,
     deck: newDeck(rng),
     discard: '',
     lines: [],
@@ -145,6 +196,7 @@ export function normalizeGame(g) {
     p.away = p.away || 0;
   });
   g.board = typeof g.board === 'string' && g.board.length === STORED_LENGTH ? g.board : EMPTY_BOARD;
+  g.layout = layoutVersion(g);
   g.deck = g.deck || '';
   g.discard = g.discard || '';
   g.lines = (Array.isArray(g.lines) ? g.lines : Object.values(g.lines || {})).map((l) => ({
@@ -191,6 +243,8 @@ export function startGame(game, rng = Math.random) {
   game.sides = sidesFor(n);
   game.needed = linesNeeded(game.sides);
   game.deck = game.deck && game.deck.length === 208 ? game.deck : newDeck(rng);
+  // Nothing is on the board yet, so a table opened before the current layout gets it now.
+  game.layout = LAYOUT_VERSION;
   const size = HAND_SIZE[n];
   game.players.forEach((p, k) => {
     p.side = k % game.sides;
@@ -236,7 +290,7 @@ export function targetsFor(game, card, side) {
     }
     return out;
   }
-  return (SPACES[card] || []).filter((i) => b[i] === '.');
+  return (spacesOf(game)[card] || []).filter((i) => b[i] === '.');
 }
 
 /** A dead card has both of its spaces taken. Jacks are never dead. */

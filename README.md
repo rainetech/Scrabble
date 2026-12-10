@@ -85,7 +85,7 @@ Word check modes:
 
 A game of cards and chips, in the same spirit as other connect-five card games, with its own board, cards and rules details.
 
-- The 10 x 10 board shows every card except the jacks twice, plus four free corners. Two 52 card decks are shuffled together.
+- The 10 x 10 board shows every card except the jacks twice, plus four free corners. The first set spirals clockwise in from the top left corner, each suit running from ace up to king, so neighbouring spaces hold neighbouring cards. The second set winds back out from the centre counting down, which keeps the two spaces for any card far enough apart that they never sit in the same line of five. Two 52 card decks are shuffled together.
 - The board stands upright like a playing card, and every space is a real card face. Your hand is a classic pack too: the jacks of hearts and spades are drawn in profile with one eye, and the jacks of clubs and diamonds face you.
 - It sits on a felt table with the deck, the discard pile and a stack of chips for each side. These go beside the board on a wide screen and above it on a tall one.
 - Chips are thrown from your stack onto the board and land with a bounce; removed chips fly back. Played cards land on the discard pile, new cards are dealt off the deck and turn over as they arrive, and a finished line lights up with sparks.

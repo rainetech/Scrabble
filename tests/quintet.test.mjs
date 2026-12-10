@@ -23,16 +23,64 @@ const give = (g, card) => {
   return g.turn;
 };
 
-test('layout has four free corners and every non-jack card twice, opposite each other', () => {
-  assert.equal(Q.LAYOUT.length, 100);
-  assert.deepEqual(Q.CORNERS.map((i) => Q.LAYOUT[i]), ['**', '**', '**', '**']);
-  const cards = Object.keys(Q.SPACES);
-  assert.equal(cards.length, 48);
-  for (const c of cards) {
-    assert.equal(c[0] === 'J', false);
-    assert.equal(Q.SPACES[c].length, 2);
-    assert.equal(Q.SPACES[c][0] + Q.SPACES[c][1], 99);
+test('layout has four free corners and every non-jack card twice', () => {
+  for (const layout of [Q.LAYOUTS[1], Q.LAYOUTS[2]]) {
+    assert.equal(layout.length, 100);
+    assert.deepEqual(Q.CORNERS.map((i) => layout[i]), ['**', '**', '**', '**']);
+    const count = {};
+    layout.forEach((c) => (count[c] = (count[c] || 0) + 1));
+    delete count['**'];
+    assert.equal(Object.keys(count).length, 48);
+    for (const [c, n] of Object.entries(count)) {
+      assert.equal(c[0] === 'J', false);
+      assert.equal(n, 2);
+    }
   }
+  assert.equal(Q.LAYOUT, Q.LAYOUTS[Q.LAYOUT_VERSION]);
+});
+
+test('the spiral board runs each suit in order and keeps both copies of a card out of one line', () => {
+  const L = Q.LAYOUT;
+  const order = ['A', '2', '3', '4', '5', '6', '7', '8', '9', 'T', 'Q', 'K'];
+  // The outer ring, clockwise from the top left: spades then hearts, each ace to king.
+  const ring = [1, 2, 3, 4, 5, 6, 7, 8, 19, 29, 39, 49, 59, 69, 79, 89, 98, 97, 96, 95, 94, 93, 92, 91];
+  assert.deepEqual(ring.map((i) => L[i]), [...order.map((r) => r + 'S'), ...order.map((r) => r + 'H')]);
+  // Neighbouring cards of a suit sit on touching spaces everywhere on the board.
+  const touch = (a, b) => Math.max(Math.abs(Q.rowOf(a) - Q.rowOf(b)), Math.abs(Q.colOf(a) - Q.colOf(b))) === 1;
+  for (const s of Q.SUITS) {
+    for (let k = 0; k + 1 < order.length; k++) {
+      const a = Q.SPACES[order[k] + s];
+      const b = Q.SPACES[order[k + 1] + s];
+      assert.ok(a.some((x) => b.some((y) => touch(x, y))), `${order[k]}${s} next to ${order[k + 1]}${s}`);
+    }
+  }
+  for (const [c, [a, b]] of Object.entries(Q.SPACES)) {
+    const dr = Math.abs(Q.rowOf(a) - Q.rowOf(b));
+    const dc = Math.abs(Q.colOf(a) - Q.colOf(b));
+    const sameLine = (dr === 0 || dc === 0 || dr === dc) && Math.max(dr, dc) < 5;
+    assert.equal(sameLine, false, `${c} at ${a} and ${b}`);
+  }
+});
+
+test('a game keeps the board it was dealt on', () => {
+  const g = setup();
+  assert.equal(g.layout, Q.LAYOUT_VERSION);
+  // A game saved before layouts were versioned has no layout field and stays on the first board.
+  const old = JSON.parse(JSON.stringify(g));
+  delete old.layout;
+  Q.normalizeGame(old);
+  assert.equal(old.layout, 1);
+  assert.equal(Q.layoutOf(old), Q.LAYOUTS[1]);
+  const card = '5H';
+  const first = Q.LAYOUTS[1].map((c, i) => (c === card ? i : -1)).filter((i) => i >= 0);
+  assert.deepEqual(Q.targetsFor(old, card, 0), first);
+  assert.equal(first[0] + first[1], 99);
+  assert.deepEqual(Q.targetsFor(g, card, 0), Q.SPACES[card]);
+  const i = old.turn;
+  old.players[i].hand = card + old.players[i].hand.slice(2);
+  assert.throws(() => Q.applyPlay(old, i, card, Q.SPACES[card].find((x) => !first.includes(x))), /cannot go there/);
+  Q.applyPlay(old, i, card, first[0]);
+  assert.equal(old.board[first[0]], Q.SIDE_CHARS[old.players[i].side]);
 });
 
 test('deck is two packs of 52', () => {
