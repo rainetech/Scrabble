@@ -86,7 +86,9 @@ Word check modes:
 A game of cards and chips, in the same spirit as other connect-five card games, with its own board, cards and rules details.
 
 - The 10 x 10 board shows every card except the jacks twice, plus four free corners. Two 52 card decks are shuffled together.
-- The board takes the shape of your screen: its spaces are wide on a laptop and tall on a phone, so it always fills the room it has.
+- The board stands upright like a playing card, and every space is a real card face. Your hand is a classic pack too: the jacks of hearts and spades are drawn in profile with one eye, and the jacks of clubs and diamonds face you.
+- It sits on a felt table with the deck, the discard pile and a stack of chips for each side. These go beside the board on a wide screen and above it on a tall one.
+- Chips are thrown from your stack onto the board and land with a bounce; removed chips fly back. Played cards land on the discard pile, new cards are dealt off the deck and turn over as they arrive, and a finished line lights up with sparks.
 - On your turn, play a card from your hand and put a chip on one of the two matching spaces. You then draw a card.
 - Jack of clubs or diamonds: wild. Put a chip on any open space.
 - Jack of hearts or spades: remove one opposing chip, as long as it is not part of a finished line.
@@ -134,8 +136,8 @@ js/games.js           The list of games and which rules engine each table uses
 js/scene.js           Tessera 3D board, tiles, rack, camera and drag and drop (three.js)
 js/rules.js           Tessera board layout, tile bag, move checking and scoring
 js/quintet/rules.js   Quintet board layout, deck, moves, lines and winning
-js/quintet/scene.js   Quintet 3D board, chips, card hand and camera
-js/quintet/cards.js   Quintet card faces, drawn in code
+js/quintet/scene.js   Quintet 3D table, board, chips, piles, card hand, effects and camera
+js/quintet/cards.js   Quintet playing cards (faces, court figures, backs), drawn in code
 js/quintet/look.js    Quintet colours, suit shapes and card names
 js/quintet/ui.js      Quintet screen: turns, actions, move log, results
 js/store.js           Firebase sync, plus the on-device fallback

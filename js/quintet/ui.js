@@ -27,6 +27,9 @@ export function createQuintetUi(ctx) {
     seq: 0,
     selected: null,
     pending: null, // { id, cell, kind }
+    spent: null, // { id, version }: the card just played or traded, until the game moves on
+    curtainHold: 0, // pass and play: when the curtain may come down after a move, so it can be seen
+    holdTimer: null,
     shownResults: new Set(),
   };
 
@@ -98,7 +101,7 @@ export function createQuintetUi(ctx) {
     render();
     if (g.status === 'finished' && !ui.shownResults.has(g.id)) {
       ui.shownResults.add(g.id);
-      setTimeout(showResults, entering ? 700 : 1800);
+      setTimeout(showResults, entering ? 700 : 2600);
     }
   }
 
@@ -107,6 +110,7 @@ export function createQuintetUi(ctx) {
     ui.handKey = null;
     ui.selected = null;
     ui.pending = null;
+    ui.spent = null;
   }
 
   function syncHand(g) {
@@ -117,6 +121,12 @@ export function createQuintetUi(ctx) {
       ui.hand = [];
       ui.selected = null;
       ui.pending = null;
+      ui.spent = null;
+    }
+    // The card just played leaves the hand by name, even if an identical one is drawn.
+    if (ui.spent && (g.version || 0) > ui.spent.version) {
+      ui.hand = ui.hand.filter((t) => t.id !== ui.spent.id);
+      ui.spent = null;
     }
     if (ci < 0) {
       ui.hand = [];
@@ -254,8 +264,14 @@ export function createQuintetUi(ctx) {
     const t = ui.hand.find((x) => x.id === ui.pending.id);
     const cell = ui.pending.cell;
     const kind = ui.pending.kind;
+    ui.spent = { id: t.id, version: g.version || 0 };
+    if (ctx.isHotseat(g)) ui.curtainHold = Date.now() + 1500;
     const r = await ctx.tx((g2) => Q.applyPlay(g2, ctx.controlIndex(g2), t.card, cell), g.version);
-    if (!r.ok) return;
+    if (!r.ok) {
+      ui.spent = null;
+      ui.curtainHold = 0;
+      return;
+    }
     ui.pending = null;
     ui.selected = null;
     const made = r.result?.lines?.length || 0;
@@ -281,7 +297,9 @@ export function createQuintetUi(ctx) {
       ok: 'Trade it',
     });
     if (!ok) return;
+    ui.spent = { id: pick.id, version: g.version || 0 };
     const r = await ctx.tx((g2) => Q.applyTrade(g2, ctx.controlIndex(g2), pick.card), g.version);
+    if (!r.ok) ui.spent = null;
     if (r.ok) {
       if (ui.selected === pick.id) ui.selected = null;
       toast('Traded. You drew a new card.', 'good');
@@ -315,7 +333,15 @@ export function createQuintetUi(ctx) {
     renderLast(g);
     $('#q-deck').textContent = Math.floor(g.deck.length / 2);
     const curtain = ctx.curtainUp(g);
-    $('#curtain').hidden = !curtain;
+    // In pass and play the curtain waits a moment after a move, so everyone sees it land.
+    const wait = curtain ? ui.curtainHold - Date.now() : 0;
+    $('#curtain').hidden = !curtain || wait > 0;
+    if (wait > 0 && !ui.holdTimer) {
+      ui.holdTimer = setTimeout(() => {
+        ui.holdTimer = null;
+        render();
+      }, wait + 20);
+    }
     if (curtain) {
       $('#curtain-name').textContent = g.players[g.turn].name;
       $('#curtain-go').textContent = 'Show my cards';
@@ -330,6 +356,7 @@ export function createQuintetUi(ctx) {
     if (!ui.scene) return;
     const ci = ctx.controlIndex(g);
     const lm = g.lastMove;
+    const pile = Q.cardsOf(g.discard);
     ui.scene.setState({
       gameId: g.id,
       board: g.board,
@@ -339,6 +366,12 @@ export function createQuintetUi(ctx) {
       side: sideOf(g, ci),
       pending: ui.pending ? { cell: ui.pending.cell, kind: ui.pending.kind } : null,
       last: lm ? { cell: lm.x, kind: lm.k, key: `${lm.p}:${lm.x}:${g.log.length}` } : null,
+      deck: Math.floor(g.deck.length / 2),
+      discard: pile.slice(-3),
+      discardCount: pile.length,
+      sides: g.sides || 2,
+      turnSide: g.status === 'playing' ? sideOf(g, g.turn) : -1,
+      winner: g.status === 'finished' && g.winner >= 0 ? g.winner : -1,
     });
   }
 
